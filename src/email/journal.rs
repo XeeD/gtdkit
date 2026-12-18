@@ -27,10 +27,12 @@ use super::{
 pub(crate) fn choose_event(positional: Option<String>, flag: Option<String>) -> Result<String> {
     match (positional, flag) {
         (Some(positional), Some(flag)) if positional != flag => {
-            bail!("provide the event either positionally or with --event, not both")
+            bail!("provide the event either positionally or with --event, not both");
         }
         (Some(event), _) | (_, Some(event)) => Ok(event),
-        (None, None) => bail!("missing event"),
+        (None, None) => {
+            bail!("missing event");
+        }
     }
 }
 
@@ -126,7 +128,9 @@ pub(crate) fn batch(
                 .into_diagnostic()?
                 .events
         }
-        _ => bail!("batch file must contain valid events: events must be an array"),
+        _ => {
+            bail!("batch file must contain valid events: events must be an array");
+        }
     };
     validate_events(&operations)?;
 
@@ -244,6 +248,19 @@ pub(crate) fn validate_events(events: &[EventInput]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choose_event_rejects_missing_or_conflicting_names() {
+        assert_eq!(
+            choose_event(None, None).unwrap_err().to_string(),
+            "missing event"
+        );
+        assert!(choose_event(Some("one".into()), Some("two".into())).is_err());
+        assert_eq!(
+            choose_event(Some("one".into()), Some("one".into())).unwrap(),
+            "one"
+        );
+    }
 
     #[test]
     fn event_validation_rejects_empty_names() {

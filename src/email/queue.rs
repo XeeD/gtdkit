@@ -43,7 +43,9 @@ pub(crate) fn build(
                     .into_diagnostic()?
                     .items
             }
-            _ => bail!("items file must contain a JSON array or an object with an items array"),
+            _ => {
+                bail!("items file must contain a JSON array or an object with an items array");
+            }
         };
         normalize_queue_items(values)?
     } else {
@@ -171,7 +173,9 @@ pub(crate) fn update(
                 .into_diagnostic()?
                 .updates
         }
-        _ => bail!("update file must contain a JSON array or an object with an updates array"),
+        _ => {
+            bail!("update file must contain a JSON array or an object with an updates array");
+        }
     };
     validate_queue_updates(&updates, "update")?;
 
@@ -255,7 +259,9 @@ pub(crate) fn apply_fields(item: &mut QueueItem, fields: BTreeMap<String, Value>
             "recommended_action" => item.recommended_action = Some(text_field(value)),
             "terminal_action" => item.terminal_action = Some(text_field(value)),
             "dashboard_anchor" => item.dashboard_anchor = Some(text_field(value)),
-            _ => bail!("unsupported queue fields: {key}"),
+            _ => {
+                bail!("unsupported queue fields: {key}");
+            }
         }
     }
     if metadata_touched && !metadata_state_explicit {
@@ -311,7 +317,7 @@ pub(crate) fn assert_queue_contains(session_dir: &Path, message_id: &str) -> Res
     if queue.items.iter().any(|item| item.message_id == message_id) {
         Ok(())
     } else {
-        bail!("Message ID not found in queue: {message_id}")
+        bail!("Message ID not found in queue: {message_id}");
     }
 }
 
@@ -326,10 +332,8 @@ pub(crate) fn normalize_queue_items(values: Vec<Value>) -> Result<Vec<QueueItem>
         let object = value
             .as_object()
             .ok_or_else(|| miette!("queue item must be a JSON object"))?;
-        for required in ["message_id"] {
-            if !object.contains_key(required) {
-                bail!("queue item missing required fields: {required}");
-            }
+        if !object.contains_key("message_id") {
+            bail!("queue item missing required fields: message_id");
         }
         let allowed: BTreeSet<_> = [
             "index",
@@ -420,7 +424,9 @@ fn labels_field(value: Value) -> Result<Vec<String>> {
                             labels.push(value);
                         }
                     }
-                    other => bail!("labels must be strings, got {other}"),
+                    other => {
+                        bail!("labels must be strings, got {other}");
+                    }
                 }
             }
             Ok(labels)
@@ -433,7 +439,9 @@ fn labels_field(value: Value) -> Result<Vec<String>> {
                 Ok(vec![value])
             }
         }
-        other => bail!("labels must be a string or array of strings, got {other}"),
+        other => {
+            bail!("labels must be a string or array of strings, got {other}");
+        }
     }
 }
 
@@ -444,6 +452,18 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn queue_items_require_message_id_and_string_labels() {
+        let missing_id = normalize_queue_items(vec![json!({})]).unwrap_err();
+        assert_eq!(
+            missing_id.to_string(),
+            "queue item missing required fields: message_id"
+        );
+        assert!(labels_field(json!(["INBOX", 1])).is_err());
+        assert!(labels_field(json!(1)).is_err());
+        assert_eq!(labels_field(json!([" INBOX "])).unwrap(), ["INBOX"]);
+    }
 
     #[test]
     fn queue_field_validation_rejects_unknown_fields() {
