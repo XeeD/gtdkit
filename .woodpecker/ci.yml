@@ -1,0 +1,48 @@
+---
+# Only main pushes are eligible. PR execution needs separate runner admission.
+labels:
+  backend: docker
+  pool: woodpecker-gtdkit
+
+when:
+  - event: push
+    branch: main
+
+# Fetch the public commit without passing forge credentials to a clone plugin.
+skip_clone: true
+
+steps:
+  - name: rust-ci
+    image: docker.io/library/rust:1.100.1@sha256:197e079cca950a0a98a9f397bc58ba4a2f5880904437a92cd43c02bf42245401
+    commands:
+      - |
+        set -eu
+        test "$CI_REPO" = XeeD/gtdkit
+        test "$CI_PIPELINE_EVENT" = push
+        test "$CI_COMMIT_BRANCH" = main
+        printf '%s\n' "$CI_COMMIT_SHA" | grep -Eq '^[0-9a-f]{40}$'
+        export GIT_TERMINAL_PROMPT=0
+        git init -q
+        git -c credential.helper= -c http.extraHeader= fetch --no-tags --depth=2 \
+          https://github.com/XeeD/gtdkit.git "$CI_COMMIT_SHA"
+        git checkout --detach FETCH_HEAD
+        test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+        test -z "$(git status --porcelain)"
+
+        test "$(rustc --version | awk '{print $2}')" = 1.100.1
+        rustup component add --toolchain 1.100.1 rustfmt clippy
+        test "$(uname -m)" = x86_64
+        nextest_dir=$(mktemp -d)
+        trap 'rm -rf -- "$nextest_dir"' EXIT
+        archive="$nextest_dir/nextest.tar.gz"
+        curl --fail --location --silent --show-error \
+          https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-gnu.tar.gz \
+          --output "$archive"
+        printf '%s  %s\n' 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31 "$archive" |
+          sha256sum --check --strict
+        tar --extract --gzip --file "$archive" --directory "$nextest_dir" cargo-nextest
+        export PATH="$nextest_dir:$PATH"
+        test "$(cargo-nextest --version | awk 'NR == 1 {print $2}')" = 0.9.154
+        cargo fmt --check
+        cargo clippy --all-targets --all-features -- -D warnings
+        cargo nextest run --all-targets --all-features
